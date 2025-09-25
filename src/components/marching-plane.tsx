@@ -1,30 +1,28 @@
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useRef, useEffect, useMemo, useState } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { fragCode, marchCode, uniformsCode, vertCode } from './shaders';
+import { useKeyboardControls } from '@react-three/drei';
 
 const MARCHING_DIVISIONS = 8;
+const BACKGROUND_COLOR = new THREE.Color(0x3399ee);
 
 function MarchingPlane() {
   const meshRef = useRef<THREE.Mesh>(null);
-  const { camera, gl, size } = useThree();
+  const { camera, size } = useThree();
 
-  // Initialize geometry values
+  const [, get] = useKeyboardControls();
+
   const marchingPlaneGeoValues = useMemo(() => [
     1, 1, Math.trunc((size.width / size.height) * MARCHING_DIVISIONS), MARCHING_DIVISIONS
   ] as [number, number, number, number], [size.width, size.height]);
 
-  // Create light
   const light = useMemo(() => {
     const l = new THREE.DirectionalLight(0xffffff, 1);
     l.position.set(1, 1, 1);
     return l;
   }, []);
 
-  // Background color
-  const backgroundColor = useMemo(() => new THREE.Color(0x3399ee), []);
-
-  // Calculate near plane dimensions
   const { nearPlaneWidth, nearPlaneHeight } = useMemo(() => {
     const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 75;
     const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
@@ -35,13 +33,12 @@ function MarchingPlane() {
     return { nearPlaneWidth: width, nearPlaneHeight: height };
   }, [camera]);
 
-  // Create uniforms
   const uniforms = useMemo(() => ({
-    u_eps: { value: 0.01 },
+    u_eps: { value: 0.001 },
     u_maxDis: { value: 10000 },
-    u_maxSteps: { value: 10000 },
+    u_maxSteps: { value: 1000 },
 
-    u_clearColor: { value: backgroundColor },
+    u_clearColor: { value: BACKGROUND_COLOR },
 
     u_camPos: { value: camera.position },
     u_camToWorldMat: { value: camera.matrixWorld },
@@ -62,14 +59,8 @@ function MarchingPlane() {
     u_showConeMarchingEdges: { value: true },
 
     u_time: { value: 0.0 },
-  }), [backgroundColor, camera, light, marchingPlaneGeoValues]);
+  }), [camera, light, marchingPlaneGeoValues]);
 
-  // Set renderer background
-  useEffect(() => {
-    gl.setClearColor(backgroundColor, 1);
-  }, [gl, backgroundColor]);
-
-  // Handle resize updates
   useEffect(() => {
     const handleResize = () => {
       if (camera instanceof THREE.PerspectiveCamera) {
@@ -87,7 +78,9 @@ function MarchingPlane() {
   useFrame(({ clock, camera }, delta) => {
     if (!meshRef.current || !camera) return;
 
-    const speed = 500 * delta;
+    const { forward, backward, left, right, shift } = get()
+
+    const speed = 500 * delta * (shift ? 5 : 1);
     const direction = new THREE.Vector3()
 
     if (forward) direction.z -= speed
@@ -106,56 +99,6 @@ function MarchingPlane() {
 
     uniforms.u_time.value = clock.getElapsedTime();
   });
-
-  const [forward, setForward] = useState(false);
-  const [backward, setBackward] = useState(false);
-  const [left, setLeft] = useState(false);
-  const [right, setRight] = useState(false);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      switch (event.key) {
-        case 'w':
-          setForward(true);
-          break;
-        case 's':
-          setBackward(true);
-          break;
-        case 'a':
-
-          setLeft(true);
-          break;
-        case 'd':
-          setRight(true);
-          break;
-      }
-    };
-
-    const handleKeyUp = (event: KeyboardEvent) => {
-      switch (event.key) {
-        case 'w':
-          setForward(false);
-          break;
-        case 's':
-          setBackward(false);
-          break;
-        case 'a':
-          setLeft(false);
-          break;
-        case 'd':
-          setRight(false);
-          break;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
 
   return (
     <group>

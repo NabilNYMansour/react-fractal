@@ -88,7 +88,9 @@ void main() {
     rd = normalize(rd);
 
     // Ray marching and find total distance travelled
-    float disTravelled = rayMarch(vDisTravelled, vSteps, ro, rd); // use normalized ray
+    Hit marchHit = rayMarch(vDisTravelled, vSteps, ro, rd); // use normalized ray
+
+    float disTravelled = marchHit.dis;
 
     if (disTravelled >= u_maxDis) { // if ray doesn't hit anything
         gl_FragColor = vec4(u_clearColor * (u_useConeMarching ? 2. : 1.),1);
@@ -101,8 +103,8 @@ void main() {
         float diff = max(dotNL, 0.0) * u_diffIntensity;
         float spec = pow(diff, u_shininess) * u_specIntensity;
         float ambient = u_ambientIntensity;
-        
-        vec3 color = u_lightColor * (sceneCol(hp) * (spec + ambient + diff));
+
+        vec3 color = u_lightColor * (sceneCol(hp, n, marchHit.foldAccum) * (spec + ambient + diff));
         gl_FragColor = vec4(color,1); // color output
     }
 }
@@ -110,6 +112,11 @@ void main() {
 
 export const marchCode = glsl`
 ///////////////////////////////////////////////////////
+struct Hit {
+    float dis;
+    float foldAccum;
+};
+
 float sphereFold(vec4 z, float minR, float maxR, float bloatFactor) { // bloat = 1 will not change size.
     float r2 = dot(z.xyz, z.xyz);
     return max(maxR / max(minR, r2), bloatFactor);
@@ -128,12 +135,27 @@ float de_box(vec4 p, vec3 s) {
     return (min(max(max(a.x, a.y), a.z), 0.0) + length(max(a, 0.0))) / p.w;
 }
 
+float lerp(float a, float b, float t) {
+    return a + t * (b - a);
+}
+
+vec2 lerp(vec2 a, vec2 b, float t) {
+    return a + t * (b - a);
+}
+
 vec3 lerp(vec3 a, vec3 b, float t) {
     return a + t * (b - a);
 }
 
-// vec2(dis, p.w);
-vec2 mandleBox(vec3 pos) {
+vec4 lerp(vec4 a, vec4 b, float t) {
+    return a + t * (b - a);
+}
+
+Hit getDis(vec3 pos) {
+  return Hit(u_maxDis, 0.);
+}
+
+Hit mandleBox(vec3 pos) {
     vec4 p = vec4(pos, 1);
     p /= 1000.;
     vec4 o = p;
@@ -143,72 +165,66 @@ vec2 mandleBox(vec3 pos) {
         p += o;
     }
 
-    return vec2(de_box(p, vec3(10., 10., 10.)), p.w);
+    return Hit(de_box(p, vec3(10., 10., 10.)), p.w);
 }
 
-vec2 fractalsEnd(vec3 pos)
-{
+Hit fractalsEnd(vec3 pos) {
     vec4 p = vec4(pos, 1.);
     p /= 1000.;
     vec4 o = p/5.;
-    for (int i = 0; i < 7; ++i)
-    {
+
+    for (int i = 0; i < 7; ++i) {
         sierpinskiFold(p);
         boxFold(p, vec3(2., 2., 2.));
         p *= sphereFold(p, 0., 5., 1.3);
-        p += o/2.;
+        p += o;
     }
 
-    return vec2(de_box(p, vec3(10., 1., 10.)) / 1.8, p.w);
+    return Hit(de_box(p, vec3(10., 1., 10.)) / 1.8, p.w);
 }
-
 
 //=============================================================//
-float scene(vec3 p) {
-  return fractalsEnd(p).x;
-  // return u_maxDis;
+Hit scene(vec3 p) {
+  return fractalsEnd(p);
 }
 
-vec3 sceneCol(vec3 p) {
-  float pw = fractalsEnd(p).y;
-
-  vec3 col = vec3(1., 1., 1.);
-  col = lerp(col, normalize(vec3(col.r, pw / 2., pw)), clamp(pw, 0., 1.));
-  col = lerp(col, vec3(pw * 2., pw, pw * 10.), clamp(1. - pw, 0., 1.));
+vec3 sceneCol(vec3 point, vec3 normal, float hitFoldAccum) {
+  vec3 col = normal;
+  col = lerp(col, normalize(vec3(col.r, hitFoldAccum / 2., hitFoldAccum)), clamp(hitFoldAccum, 0., 1.));
+  col = lerp(col, vec3(hitFoldAccum * 2., hitFoldAccum, hitFoldAccum * 10.), clamp(1. - hitFoldAccum, 0., 1.));
 
   return col;
 }
 //=============================================================//
-
-vec3 sceneNormal(vec3 p) // from https://iquilezles.org/articles/normalsSDF/
-{
+// from https://iquilezles.org/articles/normalsSDF/
+vec3 sceneNormal(vec3 p) {
     vec3 n = vec3(0, 0, 0);
     vec3 e;
     for(int i = 0; i < 4; i++) {
      e = 0.5773 * (2.0 * vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.0);
-     n += e * scene(p + e * u_eps);
+     n += e * scene(p + e * u_eps).dis;
     }
     return normalize(n);
 }
 
-float rayMarch(float startDis, int stepsTaken, vec3 ro, vec3 rd)
-{
+Hit rayMarch(float startDis, int stepsTaken, vec3 ro, vec3 rd) {
     float d = startDis; // total distance travelled
-    float cd; // current scene distance
+    Hit ch; // current scene hit
     vec3 p; // current position of ray
 
     for (int i = stepsTaken; i < u_maxSteps; ++i) { // main loop
         p = ro + d * rd; // calculate new position
-        cd = scene(p); // get scene distance
+        ch = scene(p); // get scene hit
         
         // if we have hit anything or our distance is too big, break loop
-        if (cd < u_eps || d >= u_maxDis) break;
+        if (ch.dis < u_eps * (0.5 + 0.5 * d / u_maxDis) || d >= u_maxDis) break;
 
         // otherwise, add new scene distance to total distance
-        d += cd;
+        float skipFactor = mix(2.0, 0.5, clamp(ch.foldAccum * 0.5, 0.0, 1.0));
+        d += ch.dis * skipFactor;
     }
 
-    return d; // finally, return scene distance
+    return Hit(d, ch.foldAccum);
 }
 
 struct March {
@@ -216,8 +232,7 @@ struct March {
     int steps;
 };
 
-March coneMarch(vec3 cro, vec3 crd)
-{
+March coneMarch(vec3 cro, vec3 crd) {
     float d = 0.; // total distance travelled
     float cd; // current scene distance
     float ccr; // current cone radius
@@ -226,7 +241,7 @@ March coneMarch(vec3 cro, vec3 crd)
 
     for (;i < u_maxSteps; ++i) { // main loop
         p = cro + d * crd; // calculate new position
-        cd = scene(p); // get scene distance
+        cd = scene(p).dis; // get scene distance
         ccr = (d * u_camTanFov)*2. / u_camPlaneSubdivisions; // calculate cone radius
         
         // if current distance is less than cone radius with some padding or our distance is too big, break loop
