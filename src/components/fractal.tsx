@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber';
 import React, { useRef, useEffect, useMemo } from 'react';
-import { fragCode, marchCode, uniformsCode, vertCode } from './shaders';
-import { useKeyboardControls } from '@react-three/drei';
+import { FRAG_CODE, MARCH_CODE, META_PROGRAMMING, UNIFORMS_CODE, VERT_CODE } from './shaders';
+import { KeyboardControls, PointerLockControls, Stats, useKeyboardControls } from '@react-three/drei';
 
 const MARCHING_DIVISIONS = 8;
 const DEFAULT_MAX_DIS = 1000;
@@ -11,6 +11,8 @@ const DEFAULT_MAX_STEPS = 500;
 const DEFAULT_COLOR1 = new THREE.Color(0x0000ff);
 const DEFAULT_COLOR2 = new THREE.Color(0xff0000);
 const DEFAULT_COLOR_HEURISTIC = 1;
+
+const DEFAULT_MOVEMENT_ENABLED = true;
 
 type SphereFoldProps = {
   minRadius: number;
@@ -69,8 +71,9 @@ type FractalProps = {
     color2: THREE.Color;
     heuristic: number;
   }
+  movementEnabled?: boolean;
 };
-function Fractal({
+function FractalInner({
   children = <></>,
   lightDir = [1, 1, 1],
   loops = 1,
@@ -83,6 +86,7 @@ function Fractal({
   },
   marchingUniforms,
   coloring,
+  movementEnabled = DEFAULT_MOVEMENT_ENABLED,
 }: FractalProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
@@ -135,35 +139,27 @@ function Fractal({
   useEffect(() => {
     uniforms.u_clearColor.value = backgroundColor;
   }, [backgroundColor]);
-
   useEffect(() => {
     uniforms.u_lightDir.value = lightDir;
   }, [lightDir]);
-
   useEffect(() => {
     uniforms.u_maxDis.value = marchingUniforms?.maxDis ?? DEFAULT_MAX_DIS;
   }, [marchingUniforms?.maxDis]);
-
   useEffect(() => {
     uniforms.u_maxSteps.value = marchingUniforms?.maxSteps ?? DEFAULT_MAX_STEPS;
   }, [marchingUniforms?.maxSteps]);
-
   useEffect(() => {
     uniforms.u_color1.value = coloring?.color1 ?? DEFAULT_COLOR1;
   }, [coloring?.color1]);
-
   useEffect(() => {
     uniforms.u_color2.value = coloring?.color2 ?? DEFAULT_COLOR2;
   }, [coloring?.color2]);
-
   useEffect(() => {
     uniforms.u_colorHeuristic.value = coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC;
   }, [coloring?.heuristic]);
-
   useEffect(() => {
     uniforms.u_scale.value = scale;
   }, [scale]);
-
   useEffect(() => {
     uniforms.u_initialAdditionScale.value = initialAdditionScale;
   }, [initialAdditionScale]);
@@ -185,15 +181,17 @@ function Fractal({
   useFrame(({ camera }, delta) => {
     if (!meshRef.current || !camera) return;
 
-    const { forward, backward, left, right, shift } = get()
-    const speed = 500 * delta * (shift ? 5 : 1);
-    const direction = new THREE.Vector3()
-    if (forward) direction.z -= speed
-    if (backward) direction.z += speed
-    if (left) direction.x -= speed
-    if (right) direction.x += speed
+    if (movementEnabled) {
+      const { forward, backward, left, right, shift } = get();
+      const speed = 500 * delta * (shift ? 5 : 1);
+      const direction = new THREE.Vector3()
+      if (forward) direction.z -= speed
+      if (backward) direction.z += speed
+      if (left) direction.x -= speed
+      if (right) direction.x += speed
 
-    camera.position.add(direction.applyEuler(camera.rotation))
+      camera.position.add(direction.applyEuler(camera.rotation))
+    }
 
     const cameraForwardPos = camera.position.clone()
       .add(camera.getWorldDirection(new THREE.Vector3(0, 0, 0))
@@ -203,10 +201,9 @@ function Fractal({
     meshRef.current.rotation.copy(camera.rotation);
   });
 
-  const computedMarchCode = useMemo(() => {
-    if (!children) return marchCode;
+  const computedMARCH_CODE = useMemo(() => {
     const childrenArray = React.Children.toArray(children);
-    let code = marchCode.replace("__FRACTAL_TOKEN__",
+    let code = MARCH_CODE.replace(META_PROGRAMMING.FRACTAL_TOKEN,
       childrenArray.length ? childrenArray.map((child) => {
         if (React.isValidElement(child)) {
           if (React.isValidElement(child)) {
@@ -237,35 +234,33 @@ function Fractal({
         return '';
       }).join('\n') : '');
 
-    code = code.replace("__RESET_ITER_TOKEN__", loops);
-    code = code.replace("__INITIAL_ADDITION_SCALE__", initialAdditionScale.toFixed(6));
+    code = code.replace(META_PROGRAMMING.ITER_TOKEN, loops);
+
     switch (foldingOutputShape.type) {
       case 'box': {
         const { size, overStepHeuristic } = foldingOutputShape;
-        code = code.replace("__SHAPE_TOKEN_", `de_box(p, vec3(${size[0]}, ${size[1]}, ${size[2]})) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
+        code = code.replace(META_PROGRAMMING.SHAPE_TOKEN, `de_box(p, vec3(${size[0]}, ${size[1]}, ${size[2]})) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
         break;
       }
       case 'sphere': {
         const { radius, overStepHeuristic } = foldingOutputShape;
-        code = code.replace("__SHAPE_TOKEN_", `de_sphere(p, ${radius.toFixed(6)}) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
+        code = code.replace(META_PROGRAMMING.SHAPE_TOKEN, `de_sphere(p, ${radius.toFixed(6)}) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
         break;
       }
       case 'yAxis': {
         const { overStepHeuristic } = foldingOutputShape;
-        code = code.replace("__SHAPE_TOKEN_", `p.y * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."} / p.w`);
+        code = code.replace(META_PROGRAMMING.SHAPE_TOKEN, `p.y * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."} / p.w`);
         break;
       }
       default:
-        code = code.replace("__SHAPE_TOKEN_", `de_box(p, vec3(10., 1., 10.)) / 1.8`);
+        code = code.replace(META_PROGRAMMING.SHAPE_TOKEN, `de_box(p, vec3(10., 1., 10.)) / 1.8`);
     }
 
-    console.log(code);
-
     return code;
-  }, [marchingPlaneGeoValues, children]);
+  }, [children]);
 
   return (
-    <group key={computedMarchCode}>
+    <group key={computedMARCH_CODE}>
       <mesh
         ref={meshRef}
         scale={[nearPlaneWidth, nearPlaneHeight, 1]}
@@ -273,12 +268,33 @@ function Fractal({
         <planeGeometry args={marchingPlaneGeoValues} />
         <shaderMaterial
           uniforms={uniforms}
-          vertexShader={uniformsCode + computedMarchCode + vertCode}
-          fragmentShader={uniformsCode + computedMarchCode + fragCode}
+          vertexShader={UNIFORMS_CODE + computedMARCH_CODE + VERT_CODE}
+          fragmentShader={UNIFORMS_CODE + computedMARCH_CODE + FRAG_CODE}
         />
       </mesh>
     </group>
   );
 }
 
-export default Fractal;
+type FractalCanvasProps = FractalProps & CanvasProps;
+
+export function FractalCanvas({ movementEnabled = DEFAULT_MOVEMENT_ENABLED, ...props }: FractalCanvasProps) {
+  return (
+    <Canvas {...props}>
+      <KeyboardControls
+        map={[
+          { name: "forward", keys: ["ArrowUp", "w", "W"] },
+          { name: "backward", keys: ["ArrowDown", "s", "S"] },
+          { name: "left", keys: ["ArrowLeft", "a", "A"] },
+          { name: "right", keys: ["ArrowRight", "d", "D"] },
+          { name: "shift", keys: ["Shift"] },
+        ]}
+      >
+        <Stats />
+        <FractalInner {...props} movementEnabled={movementEnabled} />
+        <PointerLockControls enabled={movementEnabled} />
+      </KeyboardControls>
+      {props.children}
+    </Canvas>
+  )
+}

@@ -1,7 +1,16 @@
 const glsl = (x: any) => x[0];
 
-// ----------------- Uniforms Code ----------------- //
-export const uniformsCode = glsl`
+const ITER_TOKEN = "__ITER_TOKEN__";
+const FRACTAL_TOKEN = "__FRACTAL_TOKEN__";
+const SHAPE_TOKEN = "__SHAPE_TOKEN__";
+
+export const META_PROGRAMMING = {
+    ITER_TOKEN,
+    FRACTAL_TOKEN,
+    SHAPE_TOKEN
+}
+
+export const UNIFORMS_CODE = glsl`
 precision mediump float;
 
 // From CPU
@@ -34,7 +43,7 @@ uniform vec3 u_color2;
 uniform float u_colorHeuristic;
 `
 
-export const vertCode = glsl`
+export const VERT_CODE = glsl`
 // to send to fragment shader
 out vec2 vUv;
 out float vDisTravelled;
@@ -66,7 +75,7 @@ void main() {
 }
 `
 
-export const fragCode = glsl`
+export const FRAG_CODE = glsl`
 // From vertex shader
 in vec2 vUv;
 in float vDisTravelled;
@@ -104,7 +113,7 @@ void main() {
 }
 `
 
-export const marchCode = glsl`
+export const MARCH_CODE = glsl`
 struct Hit {
     float dis;
     float foldAccum;
@@ -156,10 +165,10 @@ Hit getDis(vec3 pos) {
     vec4 p = vec4(pos, 1.);
     p /= u_scale;
     vec4 o = p/u_initialAdditionScale;
-    for (int i = 0; i < __RESET_ITER_TOKEN__; ++i) {
+    for (int i = 0; i < __ITER_TOKEN__; ++i) {
 __FRACTAL_TOKEN__
     }
-    return Hit(__SHAPE_TOKEN_, p.w);
+    return Hit(__SHAPE_TOKEN__, p.w);
 }
 
 //=============================================================//
