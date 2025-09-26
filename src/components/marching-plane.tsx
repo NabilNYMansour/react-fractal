@@ -36,7 +36,7 @@ function MarchingPlane() {
   const uniforms = useMemo(() => ({
     u_eps: { value: 0.001 },
     u_maxDis: { value: 10000 },
-    u_maxSteps: { value: 80 },
+    u_maxSteps: { value: 1000 },
 
     u_clearColor: { value: BACKGROUND_COLOR },
 

@@ -15,7 +15,7 @@ function App() {
           { name: "shift", keys: ["Shift"] },
         ]}
       >
-        <Canvas camera={{ position: [0, 0, 5], fov: 75 }} dpr={1}>
+        <Canvas camera={{ position: [0, 0, 5], fov: 75 }} dpr={0.25}>
           <MarchingPlane />
           <PointerLockControls />
         </Canvas>

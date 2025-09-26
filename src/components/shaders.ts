@@ -221,8 +221,8 @@ Hit rayMarch(float startDis, int stepsTaken, vec3 ro, vec3 rd) {
         if (ch.dis < u_eps * (0.5 + 0.5 * d / u_maxDis) || d >= u_maxDis) break;
 
         // otherwise, add new scene distance to total distance
-        float skipFactor = mix(2.0, 0.5, clamp(ch.foldAccum * 0.5, 0.0, 1.0));
-        d += ch.dis * skipFactor;
+        // float skipFactor = mix(2.0, 0.5, clamp(ch.foldAccum * 0.5, 0.0, 1.0));
+        d += ch.dis;
     }
 
     return Hit(d, ch.foldAccum);
