@@ -5,6 +5,12 @@ import { fragCode, marchCode, uniformsCode, vertCode } from './shaders';
 import { useKeyboardControls } from '@react-three/drei';
 
 const MARCHING_DIVISIONS = 8;
+const DEFAULT_MAX_DIS = 1000;
+const DEFAULT_MAX_STEPS = 500;
+
+const DEFAULT_COLOR1 = new THREE.Color(0x0000ff);
+const DEFAULT_COLOR2 = new THREE.Color(0xff0000);
+const DEFAULT_COLOR_HEURISTIC = 1;
 
 type SphereFoldProps = {
   minRadius: number;
@@ -54,8 +60,15 @@ type FractalProps = {
     type: 'yAxis',
     overStepHeuristic?: number
   }
-  maxDis?: number;
-  maxSteps?: number;
+  marchingUniforms?: {
+    maxDis?: number;
+    maxSteps?: number;
+  }
+  coloring?: {
+    color1: THREE.Color;
+    color2: THREE.Color;
+    heuristic: number;
+  }
 };
 function Fractal({
   children = <></>,
@@ -63,13 +76,13 @@ function Fractal({
   loops = 1,
   scale = 1000,
   initialAdditionScale = 1,
-  backgroundColor = new THREE.Color(0x3399ee),
+  backgroundColor = new THREE.Color("skyblue"),
   foldingOutputShape = {
     type: 'box',
     size: [10, 1, 10]
   },
-  maxDis = 1000,
-  maxSteps = 1000
+  marchingUniforms,
+  coloring,
 }: FractalProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
@@ -92,8 +105,8 @@ function Fractal({
 
   const uniforms = useMemo(() => ({
     u_eps: { value: 0.001 },
-    u_maxDis: { value: maxDis },
-    u_maxSteps: { value: maxSteps },
+    u_maxDis: { value: marchingUniforms?.maxDis ?? DEFAULT_MAX_DIS },
+    u_maxSteps: { value: marchingUniforms?.maxSteps ?? DEFAULT_MAX_STEPS },
 
     u_clearColor: { value: backgroundColor },
 
@@ -111,8 +124,12 @@ function Fractal({
     u_ambientIntensity: { value: 0.15 },
 
     u_useConeMarching: { value: true },
-    u_sdfLOD: { value: 7 },
-    u_showConeMarchingEdges: { value: false },
+    u_scale: { value: scale },
+    u_initialAdditionScale: { value: initialAdditionScale },
+
+    u_color1: { value: coloring?.color1 ?? DEFAULT_COLOR1 },
+    u_color2: { value: coloring?.color2 ?? DEFAULT_COLOR2 },
+    u_colorHeuristic: { value: coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC },
   }), [camera, marchingPlaneGeoValues]);
 
   useEffect(() => {
@@ -124,12 +141,32 @@ function Fractal({
   }, [lightDir]);
 
   useEffect(() => {
-    uniforms.u_maxDis.value = maxDis;
-  }, [maxDis]);
+    uniforms.u_maxDis.value = marchingUniforms?.maxDis ?? DEFAULT_MAX_DIS;
+  }, [marchingUniforms?.maxDis]);
 
   useEffect(() => {
-    uniforms.u_maxSteps.value = maxSteps;
-  }, [maxSteps]);
+    uniforms.u_maxSteps.value = marchingUniforms?.maxSteps ?? DEFAULT_MAX_STEPS;
+  }, [marchingUniforms?.maxSteps]);
+
+  useEffect(() => {
+    uniforms.u_color1.value = coloring?.color1 ?? DEFAULT_COLOR1;
+  }, [coloring?.color1]);
+
+  useEffect(() => {
+    uniforms.u_color2.value = coloring?.color2 ?? DEFAULT_COLOR2;
+  }, [coloring?.color2]);
+
+  useEffect(() => {
+    uniforms.u_colorHeuristic.value = coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC;
+  }, [coloring?.heuristic]);
+
+  useEffect(() => {
+    uniforms.u_scale.value = scale;
+  }, [scale]);
+
+  useEffect(() => {
+    uniforms.u_initialAdditionScale.value = initialAdditionScale;
+  }, [initialAdditionScale]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -201,7 +238,6 @@ function Fractal({
       }).join('\n') : '');
 
     code = code.replace("__RESET_ITER_TOKEN__", loops);
-    code = code.replace("__SCALE__", scale.toFixed(6));
     code = code.replace("__INITIAL_ADDITION_SCALE__", initialAdditionScale.toFixed(6));
     switch (foldingOutputShape.type) {
       case 'box': {

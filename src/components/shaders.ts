@@ -25,12 +25,16 @@ uniform float u_shininess;
 uniform float u_ambientIntensity;
 
 uniform bool u_useConeMarching;
-uniform int u_sdfLOD;
-uniform bool u_showConeMarchingEdges;
+
+uniform float u_scale;
+uniform float u_initialAdditionScale;
+
+uniform vec3 u_color1;
+uniform vec3 u_color2;
+uniform float u_colorHeuristic;
 `
 
 export const vertCode = glsl`
-///////////////////////////////////////////////////////
 // to send to fragment shader
 out vec2 vUv;
 out float vDisTravelled;
@@ -60,21 +64,15 @@ void main() {
         vSteps = result.steps;
     }
 }
-///////////////////////////////////////////////////////`
+`
 
 export const fragCode = glsl`
-///////////////////////////////////////////////////////
 // From vertex shader
 in vec2 vUv;
 in float vDisTravelled;
 flat in int vSteps;
 
 void main() {
-    // If distance travelled is too big, clear color
-    if (u_showConeMarchingEdges && vDisTravelled >= u_maxDis) {
-        gl_FragColor = vec4(u_clearColor,1);
-        return;
-    }
     // Get UV from vertex shader
     vec2 uv = vUv.xy;
     
@@ -88,27 +86,25 @@ void main() {
     Hit marchHit = rayMarch(vDisTravelled, vSteps, ro, rd); // use normalized ray
 
     float disTravelled = marchHit.dis;
-
     if (disTravelled >= u_maxDis) { // if ray doesn't hit anything
-        gl_FragColor = vec4(u_clearColor * (u_useConeMarching ? 2. : 1.),1);
-    } else { // if ray hits something
-        // Calculate Diffuse model
-        vec3 hp = ro + disTravelled * rd; // Find the hit position
-        vec3 n = sceneNormal(hp); // Get normal of hit point
-
-        float dotNL = dot(n, u_lightDir);
-        float diff = max(dotNL, 0.0) * u_diffIntensity;
-        float spec = pow(diff, u_shininess) * u_specIntensity;
-        float ambient = u_ambientIntensity;
-
-        vec3 color = (sceneCol(hp, n, marchHit.foldAccum) * (spec + ambient + diff));
-        gl_FragColor = vec4(color,1); // color output
+        gl_FragColor = vec4(u_clearColor, 1);
+        return;
     }
+
+    vec3 hp = ro + disTravelled * rd; // Find the hit position
+    vec3 n = sceneNormal(hp); // Get normal of hit point
+
+    float dotNL = dot(n, u_lightDir);
+    float diff = max(dotNL, 0.0) * u_diffIntensity;
+    float spec = pow(diff, u_shininess) * u_specIntensity;
+    float ambient = u_ambientIntensity;
+
+    vec3 color = (sceneCol(hp, n, marchHit.foldAccum) * (spec + ambient + diff));
+    gl_FragColor = vec4(color,1); // color output
 }
-///////////////////////////////////////////////////////`
+`
 
 export const marchCode = glsl`
-///////////////////////////////////////////////////////
 struct Hit {
     float dis;
     float foldAccum;
@@ -157,42 +153,9 @@ vec4 lerp(vec4 a, vec4 b, float t) {
 }
 
 Hit getDis(vec3 pos) {
-  return Hit(u_maxDis, 0.);
-}
-
-Hit mandleBox(vec3 pos) {
-    vec4 p = vec4(pos, 1);
-    p /= 1000.;
-    vec4 o = p;
-    for (int i = 0; i < 8; ++i) {
-        boxFold(p, vec3(1., 1.2, 1.));
-        p *= sphereFold(p, 0.5, 1., 1.) * 2.;
-        p += o;
-    }
-
-    return Hit(de_box(p, vec3(10., 10., 10.)), p.w);
-}
-
-Hit fractalsEnd(vec3 pos) {
     vec4 p = vec4(pos, 1.);
-    p /= 1000.;
-    vec4 o = p/5.;
-    int i = 0;
-    
-    for (; i < 7; ++i) {
-        sierpinskiFold(p);
-        boxFold(p, vec3(2., 2., 2.));
-        p *= sphereFold(p, 0., 5., 1.3);
-        p += o;
-    }
-
-    return Hit(de_box(p, vec3(10., 1., 10.)) / 1.8, p.w);
-}
-
-Hit DE(vec3 pos) {
-    vec4 p = vec4(pos, 1.);
-    p /= __SCALE__;
-    vec4 o = p/__INITIAL_ADDITION_SCALE__;
+    p /= u_scale;
+    vec4 o = p/u_initialAdditionScale;
     for (int i = 0; i < __RESET_ITER_TOKEN__; ++i) {
 __FRACTAL_TOKEN__
     }
@@ -201,16 +164,11 @@ __FRACTAL_TOKEN__
 
 //=============================================================//
 Hit scene(vec3 p) {
-  return DE(p);
+  return getDis(p);
 }
 
 vec3 sceneCol(vec3 point, vec3 normal, float hitFoldAccum) {
-//   vec3 col = normal;
-//   col = lerp(col, normalize(vec3(col.r, hitFoldAccum / 2., hitFoldAccum)), clamp(hitFoldAccum, 0., 1.));
-//   col = lerp(col, vec3(hitFoldAccum * 2., hitFoldAccum, hitFoldAccum * 10.), clamp(1. - hitFoldAccum, 0., 1.));
-    // return col;
-
-    return lerp(vec3(0.1, 0.2, 0.3), vec3(1., 0.8, 0.6), clamp(hitFoldAccum, 0., 1.));
+    return lerp(u_color1, u_color2, hitFoldAccum * u_colorHeuristic);
 }
 //=============================================================//
 // from https://iquilezles.org/articles/normalsSDF/
@@ -219,7 +177,7 @@ vec3 sceneNormal(vec3 p) {
     vec3 e;
     for(int i = 0; i < 4; i++) {
      e = 0.5773 * (2.0 * vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.0);
-     n += e * scene(p + e * u_eps).dis;
+     n += e * scene(p + e * 0.1).dis;
     }
     return normalize(n);
 }
@@ -270,4 +228,4 @@ March coneMarch(vec3 cro, vec3 crd) {
 
     return March(d, i); // finally, return scene distance
 }
-////////////////////////////////////////////////////////////////`
+`

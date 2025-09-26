@@ -19,17 +19,21 @@ function App() {
         <Canvas camera={{ position: [0, 0, 5], fov: 75 }} dpr={0.25}>
           <Fractal
             lightDir={[1, 1, 1]}
-            backgroundColor={new Color("green")}
             loops={3}
-            scale={1000}
-            initialAdditionScale={5}
-            foldingOutputShape={{ type: 'box', size: [10, 1, 10] }}
-            maxDis={100000}
+            scale={10}
+            initialAdditionScale={100.}
+            foldingOutputShape={{ type: 'box', size: [10, 10, 1], overStepHeuristic: 0.5 }}
+            marchingUniforms={{ maxDis: 100000000, maxSteps: 80 }}
+            coloring={{
+              color1: new Color("yellow"),
+              color2: new Color("red"),
+              heuristic: 100.0
+            }}
           >
-            <BoxFold size={[1, 1.5, 0.5]} />
-            <SphereFold minRadius={0} maxRadius={2} bloatFactor={0.02} />
-            <AdditionFold scaleFactor={1.2} />
+            <SphereFold minRadius={1} maxRadius={4} bloatFactor={0.01} />
             <SierpinskiFold />
+            <SphereFold minRadius={1} maxRadius={4} bloatFactor={1} />
+            <BoxFold size={[1.5, 1.5, 1.5]} />
           </Fractal>
           <PointerLockControls />
         </Canvas>
