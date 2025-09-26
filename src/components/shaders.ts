@@ -172,8 +172,9 @@ Hit fractalsEnd(vec3 pos) {
     vec4 p = vec4(pos, 1.);
     p /= 1000.;
     vec4 o = p/5.;
-
-    for (int i = 0; i < 7; ++i) {
+    int i = 0;
+    
+    for (; i < 7; ++i) {
         sierpinskiFold(p);
         boxFold(p, vec3(2., 2., 2.));
         p *= sphereFold(p, 0., 5., 1.3);
