@@ -18,7 +18,6 @@ uniform float u_camTanFov;
 uniform float u_camPlaneSubdivisions;
 
 uniform vec3 u_lightDir;
-uniform vec3 u_lightColor;
 
 uniform float u_diffIntensity;
 uniform float u_specIntensity;
@@ -28,8 +27,6 @@ uniform float u_ambientIntensity;
 uniform bool u_useConeMarching;
 uniform int u_sdfLOD;
 uniform bool u_showConeMarchingEdges;
-
-uniform float u_time;
 `
 
 export const vertCode = glsl`
@@ -104,7 +101,7 @@ void main() {
         float spec = pow(diff, u_shininess) * u_specIntensity;
         float ambient = u_ambientIntensity;
 
-        vec3 color = u_lightColor * (sceneCol(hp, n, marchHit.foldAccum) * (spec + ambient + diff));
+        vec3 color = (sceneCol(hp, n, marchHit.foldAccum) * (spec + ambient + diff));
         gl_FragColor = vec4(color,1); // color output
     }
 }
@@ -133,6 +130,14 @@ void sierpinskiFold(inout vec4 z) {
 float de_box(vec4 p, vec3 s) {
     vec3 a = abs(p.xyz) - s;
     return (min(max(max(a.x, a.y), a.z), 0.0) + length(max(a, 0.0))) / p.w;
+}
+float de_sphere(vec4 p, float r) {
+    return (length(p.xyz) - r) / p.w;
+}
+float de_tetrahedron(vec4 p, float r) {
+    float md = max(max(-p.x - p.y - p.z, p.x + p.y - p.z),
+        max(-p.x + p.y + p.z, p.x - p.y + p.z));
+    return (md - r) / (p.w * sqrt(3.0));
 }
 
 float lerp(float a, float b, float t) {
@@ -184,17 +189,28 @@ Hit fractalsEnd(vec3 pos) {
     return Hit(de_box(p, vec3(10., 1., 10.)) / 1.8, p.w);
 }
 
+Hit DE(vec3 pos) {
+    vec4 p = vec4(pos, 1.);
+    p /= __SCALE__;
+    vec4 o = p/__INITIAL_ADDITION_SCALE__;
+    for (int i = 0; i < __RESET_ITER_TOKEN__; ++i) {
+__FRACTAL_TOKEN__
+    }
+    return Hit(__SHAPE_TOKEN_, p.w);
+}
+
 //=============================================================//
 Hit scene(vec3 p) {
-  return fractalsEnd(p);
+  return DE(p);
 }
 
 vec3 sceneCol(vec3 point, vec3 normal, float hitFoldAccum) {
-  vec3 col = normal;
-  col = lerp(col, normalize(vec3(col.r, hitFoldAccum / 2., hitFoldAccum)), clamp(hitFoldAccum, 0., 1.));
-  col = lerp(col, vec3(hitFoldAccum * 2., hitFoldAccum, hitFoldAccum * 10.), clamp(1. - hitFoldAccum, 0., 1.));
+//   vec3 col = normal;
+//   col = lerp(col, normalize(vec3(col.r, hitFoldAccum / 2., hitFoldAccum)), clamp(hitFoldAccum, 0., 1.));
+//   col = lerp(col, vec3(hitFoldAccum * 2., hitFoldAccum, hitFoldAccum * 10.), clamp(1. - hitFoldAccum, 0., 1.));
+    // return col;
 
-  return col;
+    return lerp(vec3(0.1, 0.2, 0.3), vec3(1., 0.8, 0.6), clamp(hitFoldAccum, 0., 1.));
 }
 //=============================================================//
 // from https://iquilezles.org/articles/normalsSDF/

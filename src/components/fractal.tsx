@@ -1,0 +1,248 @@
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import React, { useRef, useEffect, useMemo } from 'react';
+import { fragCode, marchCode, uniformsCode, vertCode } from './shaders';
+import { useKeyboardControls } from '@react-three/drei';
+
+const MARCHING_DIVISIONS = 8;
+
+type SphereFoldProps = {
+  minRadius: number;
+  maxRadius: number;
+  bloatFactor: number;
+  multiplier?: number;
+};
+export const SphereFold = (_: SphereFoldProps) => {
+  return null;
+}
+
+type SerpinskiFoldProps = {};
+export const SierpinskiFold = (_: SerpinskiFoldProps) => {
+  return null;
+}
+
+type BoxFoldProps = {
+  size: [number, number, number];
+};
+export const BoxFold = (_: BoxFoldProps) => {
+  return null;
+}
+
+type AdditionFoldProps = {
+  scaleFactor: number;
+};
+export const AdditionFold = (_: AdditionFoldProps) => {
+  return null;
+}
+
+type FractalProps = {
+  children?: React.ReactNode;
+  lightDir?: [number, number, number];
+  loops?: number;
+  scale?: number;
+  initialAdditionScale?: number;
+  backgroundColor?: THREE.Color;
+  foldingOutputShape?: {
+    type: 'box',
+    size: [number, number, number],
+    overStepHeuristic?: number
+  } | {
+    type: 'sphere',
+    radius: number,
+    overStepHeuristic?: number
+  } | {
+    type: 'yAxis',
+    overStepHeuristic?: number
+  }
+  maxDis?: number;
+  maxSteps?: number;
+};
+function Fractal({
+  children = <></>,
+  lightDir = [1, 1, 1],
+  loops = 1,
+  scale = 1000,
+  initialAdditionScale = 1,
+  backgroundColor = new THREE.Color(0x3399ee),
+  foldingOutputShape = {
+    type: 'box',
+    size: [10, 1, 10]
+  },
+  maxDis = 1000,
+  maxSteps = 1000
+}: FractalProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const { camera, size } = useThree();
+
+  const [, get] = useKeyboardControls();
+
+  const marchingPlaneGeoValues = useMemo(() => [
+    1, 1, Math.trunc((size.width / size.height) * MARCHING_DIVISIONS), MARCHING_DIVISIONS
+  ] as [number, number, number, number], [size.width, size.height]);
+
+  const { nearPlaneWidth, nearPlaneHeight } = useMemo(() => {
+    const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 75;
+    const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
+    const near = camera instanceof THREE.PerspectiveCamera ? camera.near : 0.1;
+
+    const width = near * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect * 2;
+    const height = width / aspect;
+    return { nearPlaneWidth: width, nearPlaneHeight: height };
+  }, [camera]);
+
+  const uniforms = useMemo(() => ({
+    u_eps: { value: 0.001 },
+    u_maxDis: { value: maxDis },
+    u_maxSteps: { value: maxSteps },
+
+    u_clearColor: { value: backgroundColor },
+
+    u_camPos: { value: camera.position },
+    u_camToWorldMat: { value: camera.matrixWorld },
+    u_camInvProjMat: { value: camera.projectionMatrixInverse },
+    u_camTanFov: { value: Math.tan(THREE.MathUtils.degToRad(75 / 2)) },
+    u_camPlaneSubdivisions: { value: marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1] },
+
+    u_lightDir: { value: lightDir },
+
+    u_diffIntensity: { value: 0.5 },
+    u_specIntensity: { value: 3 },
+    u_shininess: { value: 16 },
+    u_ambientIntensity: { value: 0.15 },
+
+    u_useConeMarching: { value: true },
+    u_sdfLOD: { value: 7 },
+    u_showConeMarchingEdges: { value: false },
+  }), [camera, marchingPlaneGeoValues]);
+
+  useEffect(() => {
+    uniforms.u_clearColor.value = backgroundColor;
+  }, [backgroundColor]);
+
+  useEffect(() => {
+    uniforms.u_lightDir.value = lightDir;
+  }, [lightDir]);
+
+  useEffect(() => {
+    uniforms.u_maxDis.value = maxDis;
+  }, [maxDis]);
+
+  useEffect(() => {
+    uniforms.u_maxSteps.value = maxSteps;
+  }, [maxSteps]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.aspect = size.width / size.height;
+        camera.updateProjectionMatrix();
+
+        // Update uniform
+        uniforms.u_camPlaneSubdivisions.value = marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1];
+      }
+    };
+
+    handleResize();
+  }, [camera, size, uniforms, marchingPlaneGeoValues]);
+
+  useFrame(({ camera }, delta) => {
+    if (!meshRef.current || !camera) return;
+
+    const { forward, backward, left, right, shift } = get()
+    const speed = 500 * delta * (shift ? 5 : 1);
+    const direction = new THREE.Vector3()
+    if (forward) direction.z -= speed
+    if (backward) direction.z += speed
+    if (left) direction.x -= speed
+    if (right) direction.x += speed
+
+    camera.position.add(direction.applyEuler(camera.rotation))
+
+    const cameraForwardPos = camera.position.clone()
+      .add(camera.getWorldDirection(new THREE.Vector3(0, 0, 0))
+        .multiplyScalar(camera instanceof THREE.PerspectiveCamera ? camera.near : 0.1));
+
+    meshRef.current.position.copy(cameraForwardPos);
+    meshRef.current.rotation.copy(camera.rotation);
+  });
+
+  const computedMarchCode = useMemo(() => {
+    if (!children) return marchCode;
+    const childrenArray = React.Children.toArray(children);
+    let code = marchCode.replace("__FRACTAL_TOKEN__",
+      childrenArray.length ? childrenArray.map((child) => {
+        if (React.isValidElement(child)) {
+          if (React.isValidElement(child)) {
+            switch (child.type) {
+              case SphereFold: {
+                const props = child.props as SphereFoldProps;
+                const { minRadius, maxRadius, bloatFactor, multiplier } = props;
+                return `\t\tp *= sphereFold(p, ${minRadius.toFixed(6)}, ${maxRadius.toFixed(6)}, ${bloatFactor.toFixed(6)}) * ${multiplier?.toFixed(6) || "1."};`;
+              }
+              case SierpinskiFold: {
+                return `\t\tsierpinskiFold(p);`;
+              }
+              case BoxFold: {
+                const props = child.props as BoxFoldProps;
+                const { size } = props;
+                return `\t\tboxFold(p, vec3(${size[0]}, ${size[1]}, ${size[2]}));`;
+              }
+              case AdditionFold: {
+                const props = child.props as AdditionFoldProps;
+                const { scaleFactor } = props;
+                return `\t\tp += o / ${scaleFactor.toFixed(6)};`;
+              }
+              default:
+                return '';
+            }
+          }
+        }
+        return '';
+      }).join('\n') : '');
+
+    code = code.replace("__RESET_ITER_TOKEN__", loops);
+    code = code.replace("__SCALE__", scale.toFixed(6));
+    code = code.replace("__INITIAL_ADDITION_SCALE__", initialAdditionScale.toFixed(6));
+    switch (foldingOutputShape.type) {
+      case 'box': {
+        const { size, overStepHeuristic } = foldingOutputShape;
+        code = code.replace("__SHAPE_TOKEN_", `de_box(p, vec3(${size[0]}, ${size[1]}, ${size[2]})) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
+        break;
+      }
+      case 'sphere': {
+        const { radius, overStepHeuristic } = foldingOutputShape;
+        code = code.replace("__SHAPE_TOKEN_", `de_sphere(p, ${radius.toFixed(6)}) * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."}`);
+        break;
+      }
+      case 'yAxis': {
+        const { overStepHeuristic } = foldingOutputShape;
+        code = code.replace("__SHAPE_TOKEN_", `p.y * ${overStepHeuristic ? overStepHeuristic.toFixed(6) : "1."} / p.w`);
+        break;
+      }
+      default:
+        code = code.replace("__SHAPE_TOKEN_", `de_box(p, vec3(10., 1., 10.)) / 1.8`);
+    }
+
+    console.log(code);
+
+    return code;
+  }, [marchingPlaneGeoValues, children]);
+
+  return (
+    <group key={computedMarchCode}>
+      <mesh
+        ref={meshRef}
+        scale={[nearPlaneWidth, nearPlaneHeight, 1]}
+      >
+        <planeGeometry args={marchingPlaneGeoValues} />
+        <shaderMaterial
+          uniforms={uniforms}
+          vertexShader={uniformsCode + computedMarchCode + vertCode}
+          fragmentShader={uniformsCode + computedMarchCode + fragCode}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+export default Fractal;

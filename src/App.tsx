@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, PointerLockControls, Stats } from '@react-three/drei';
-import MarchingPlane from './components/marching-plane';
+import Fractal, { BoxFold, SphereFold, AdditionFold, SierpinskiFold } from './components/fractal';
+import { Color } from 'three';
 
 function App() {
   return (
@@ -16,7 +17,20 @@ function App() {
         ]}
       >
         <Canvas camera={{ position: [0, 0, 5], fov: 75 }} dpr={0.25}>
-          <MarchingPlane />
+          <Fractal
+            lightDir={[1, 1, 1]}
+            backgroundColor={new Color("green")}
+            loops={3}
+            scale={1000}
+            initialAdditionScale={5}
+            foldingOutputShape={{ type: 'box', size: [10, 1, 10] }}
+            maxDis={100000}
+          >
+            <BoxFold size={[1, 1.5, 0.5]} />
+            <SphereFold minRadius={0} maxRadius={2} bloatFactor={0.02} />
+            <AdditionFold scaleFactor={1.2} />
+            <SierpinskiFold />
+          </Fractal>
           <PointerLockControls />
         </Canvas>
       </KeyboardControls>
