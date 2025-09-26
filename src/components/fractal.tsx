@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber';
 import React, { useRef, useEffect, useMemo } from 'react';
 import { FRAG_CODE, MARCH_CODE, META_PROGRAMMING, UNIFORMS_CODE, VERT_CODE } from './shaders';
-import { KeyboardControls, PointerLockControls, Stats, useKeyboardControls } from '@react-three/drei';
+import { KeyboardControls, PointerLockControls, Stats, useDepthBuffer, useKeyboardControls } from '@react-three/drei';
 
 const MARCHING_DIVISIONS = 8;
-const DEFAULT_MAX_DIS = 1000;
-const DEFAULT_MAX_STEPS = 500;
 
 const DEFAULT_COLOR1 = new THREE.Color(0x0000ff);
 const DEFAULT_COLOR2 = new THREE.Color(0xff0000);
@@ -62,16 +60,14 @@ type FractalProps = {
     type: 'yAxis',
     overStepHeuristic?: number
   }
-  marchingUniforms?: {
-    maxDis?: number;
-    maxSteps?: number;
-  }
+  maxSteps?: number;
   coloring?: {
     color1: THREE.Color;
     color2: THREE.Color;
     heuristic: number;
   }
   movementEnabled?: boolean;
+  movementSpeed?: number;
 };
 function FractalInner({
   children = <></>,
@@ -84,14 +80,19 @@ function FractalInner({
     type: 'box',
     size: [10, 1, 10]
   },
-  marchingUniforms,
+  maxSteps = 100,
   coloring,
   movementEnabled = DEFAULT_MOVEMENT_ENABLED,
+  movementSpeed = 500,
 }: FractalProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
 
   const [, get] = useKeyboardControls();
+
+  const depthBuffer = useDepthBuffer({
+    size: size.width,
+  });
 
   const marchingPlaneGeoValues = useMemo(() => [
     1, 1, Math.trunc((size.width / size.height) * MARCHING_DIVISIONS), MARCHING_DIVISIONS
@@ -108,9 +109,10 @@ function FractalInner({
   }, [camera]);
 
   const uniforms = useMemo(() => ({
+    u_depthBuffer: { value: depthBuffer },
+
     u_eps: { value: 0.001 },
-    u_maxDis: { value: marchingUniforms?.maxDis ?? DEFAULT_MAX_DIS },
-    u_maxSteps: { value: marchingUniforms?.maxSteps ?? DEFAULT_MAX_STEPS },
+    u_maxSteps: { value: maxSteps },
 
     u_clearColor: { value: backgroundColor },
 
@@ -119,6 +121,8 @@ function FractalInner({
     u_camInvProjMat: { value: camera.projectionMatrixInverse },
     u_camTanFov: { value: Math.tan(THREE.MathUtils.degToRad(75 / 2)) },
     u_camPlaneSubdivisions: { value: marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1] },
+    u_cameraNear: { value: camera.near },
+    u_cameraFar: { value: camera.far },
 
     u_lightDir: { value: lightDir },
 
@@ -134,7 +138,7 @@ function FractalInner({
     u_color1: { value: coloring?.color1 ?? DEFAULT_COLOR1 },
     u_color2: { value: coloring?.color2 ?? DEFAULT_COLOR2 },
     u_colorHeuristic: { value: coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC },
-  }), [camera, marchingPlaneGeoValues]);
+  }), [camera, marchingPlaneGeoValues, depthBuffer]);
 
   useEffect(() => {
     uniforms.u_clearColor.value = backgroundColor;
@@ -143,11 +147,8 @@ function FractalInner({
     uniforms.u_lightDir.value = lightDir;
   }, [lightDir]);
   useEffect(() => {
-    uniforms.u_maxDis.value = marchingUniforms?.maxDis ?? DEFAULT_MAX_DIS;
-  }, [marchingUniforms?.maxDis]);
-  useEffect(() => {
-    uniforms.u_maxSteps.value = marchingUniforms?.maxSteps ?? DEFAULT_MAX_STEPS;
-  }, [marchingUniforms?.maxSteps]);
+    uniforms.u_maxSteps.value = maxSteps;
+  }, [maxSteps]);
   useEffect(() => {
     uniforms.u_color1.value = coloring?.color1 ?? DEFAULT_COLOR1;
   }, [coloring?.color1]);
@@ -183,7 +184,7 @@ function FractalInner({
 
     if (movementEnabled) {
       const { forward, backward, left, right, shift } = get();
-      const speed = 500 * delta * (shift ? 5 : 1);
+      const speed = movementSpeed * delta * (shift ? 5 : 1);
       const direction = new THREE.Vector3()
       if (forward) direction.z -= speed
       if (backward) direction.z += speed
@@ -201,7 +202,7 @@ function FractalInner({
     meshRef.current.rotation.copy(camera.rotation);
   });
 
-  const computedMARCH_CODE = useMemo(() => {
+  const computedmarchCode = useMemo(() => {
     const childrenArray = React.Children.toArray(children);
     let code = MARCH_CODE.replace(META_PROGRAMMING.FRACTAL_TOKEN,
       childrenArray.length ? childrenArray.map((child) => {
@@ -260,7 +261,7 @@ function FractalInner({
   }, [children]);
 
   return (
-    <group key={computedMARCH_CODE}>
+    <group key={computedmarchCode}>
       <mesh
         ref={meshRef}
         scale={[nearPlaneWidth, nearPlaneHeight, 1]}
@@ -268,8 +269,10 @@ function FractalInner({
         <planeGeometry args={marchingPlaneGeoValues} />
         <shaderMaterial
           uniforms={uniforms}
-          vertexShader={UNIFORMS_CODE + computedMARCH_CODE + VERT_CODE}
-          fragmentShader={UNIFORMS_CODE + computedMARCH_CODE + FRAG_CODE}
+          vertexShader={UNIFORMS_CODE + computedmarchCode + VERT_CODE}
+          fragmentShader={UNIFORMS_CODE + computedmarchCode + FRAG_CODE}
+          depthWrite={false}
+          transparent={true}
         />
       </mesh>
     </group>

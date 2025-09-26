@@ -17,7 +17,6 @@ precision mediump float;
 uniform vec3 u_clearColor;
 
 uniform float u_eps;
-uniform float u_maxDis;
 uniform int u_maxSteps;
 
 uniform vec3 u_camPos;
@@ -25,6 +24,8 @@ uniform mat4 u_camToWorldMat;
 uniform mat4 u_camInvProjMat;
 uniform float u_camTanFov;
 uniform float u_camPlaneSubdivisions;
+uniform float u_cameraNear;
+uniform float u_cameraFar;
 
 uniform vec3 u_lightDir;
 
@@ -80,22 +81,44 @@ export const FRAG_CODE = glsl`
 in vec2 vUv;
 in float vDisTravelled;
 flat in int vSteps;
+uniform sampler2D u_depthTex;
+
+vec3 reconstructWorldPos(vec2 uv, float depth) {
+    vec4 clipPos = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+
+    vec4 viewPos = u_camInvProjMat * clipPos;
+    viewPos /= viewPos.w;
+
+    vec4 worldPos = u_camToWorldMat * viewPos;
+    return worldPos.xyz;
+}
+
+// Proper distance along camera ray
+float linearizeDepth(float depth, vec2 uv) {
+    vec3 wp = reconstructWorldPos(uv, depth);
+    return length(wp - u_camPos);
+}
 
 void main() {
     // Get UV from vertex shader
     vec2 uv = vUv.xy;
-    
+
+    float sceneDepth = texture(u_depthTex, uv).r;
+    float linearSceneDepth = linearizeDepth(sceneDepth, uv);
+
     // Get ray origin and direction from camera uniforms
     vec3 ro = u_camPos;
-    vec3 rd = (u_camInvProjMat * vec4(uv*2.-1., 0, 1)).xyz;
+    vec3 rd = (u_camInvProjMat * vec4(uv * 2. -1., 0, 1)).xyz;
     rd = (u_camToWorldMat * vec4(rd, 0)).xyz;
     rd = normalize(rd);
 
     // Ray marching and find total distance travelled
     Hit marchHit = rayMarch(vDisTravelled, vSteps, ro, rd); // use normalized ray
 
+    if (linearSceneDepth < marchHit.dis) { discard; }
+
     float disTravelled = marchHit.dis;
-    if (disTravelled >= u_maxDis) { // if ray doesn't hit anything
+    if (disTravelled >= u_cameraFar) { // if ray doesn't hit anything
         gl_FragColor = vec4(u_clearColor, 1);
         return;
     }
@@ -201,7 +224,7 @@ Hit rayMarch(float startDis, int stepsTaken, vec3 ro, vec3 rd) {
         ch = scene(p); // get scene hit
         
         // if we have hit anything or our distance is too big, break loop
-        if (ch.dis < u_eps * (0.5 + 0.5 * d / u_maxDis) || d >= u_maxDis) break;
+        if (ch.dis < u_eps * (0.5 + 0.5 * d / u_cameraFar) || d >= u_cameraFar) break;
 
         // otherwise, add new scene distance to total distance
         // float skipFactor = mix(2.0, 0.5, clamp(ch.foldAccum * 0.5, 0.0, 1.0));
@@ -229,7 +252,7 @@ March coneMarch(vec3 cro, vec3 crd) {
         ccr = (d * u_camTanFov)*2. / u_camPlaneSubdivisions; // calculate cone radius
         
         // if current distance is less than cone radius with some padding or our distance is too big, break loop
-        if (cd < ccr*1.25 || d >= u_maxDis) break;
+        if (cd < ccr*1.25 || d >= u_cameraFar) break;
 
         // otherwise, add new scene distance to total distance
         d += cd;
