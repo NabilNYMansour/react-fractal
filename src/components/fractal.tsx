@@ -26,7 +26,7 @@ const MovementControlsInner = ({ movementSpeed = 500 }: { movementSpeed?: number
 
   return null;
 }
-export const MovementControls = ({ children, movementSpeed }: { children: React.ReactNode, movementSpeed?: number }) => {
+export const MovementControls = ({ movementSpeed }: { movementSpeed?: number }) => {
   return (
     <KeyboardControls
       map={[
@@ -38,7 +38,6 @@ export const MovementControls = ({ children, movementSpeed }: { children: React.
       ]}
     >
       <MovementControlsInner movementSpeed={movementSpeed} />
-      {children}
       <PointerLockControls />
     </KeyboardControls>
   );
@@ -97,6 +96,7 @@ type FractalProps = {
     color2: THREE.Color;
     heuristic: number;
   }
+  hitEpsilon?: number;
 };
 export function Fractal({
   children = <></>,
@@ -114,6 +114,7 @@ export function Fractal({
     color2: DEFAULT_COLOR2,
     heuristic: DEFAULT_COLOR_HEURISTIC
   },
+  hitEpsilon = 0.001,
 }: FractalProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
@@ -140,13 +141,13 @@ export function Fractal({
   const uniforms = useMemo(() => ({
     u_depthBuffer: { value: depthBuffer },
 
-    u_eps: { value: 0.001 },
+    u_eps: { value: hitEpsilon },
     u_maxSteps: { value: maxSteps },
 
     u_camPos: { value: camera.position },
     u_camToWorldMat: { value: camera.matrixWorld },
     u_camInvProjMat: { value: camera.projectionMatrixInverse },
-    u_camTanFov: { value: Math.tan(THREE.MathUtils.degToRad(75 / 2)) },
+    u_camTanFov: { value: Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2)) },
     u_camPlaneSubdivisions: { value: marchingPlaneGeoValues.at(-1) },
     u_cameraNear: { value: camera.near },
     u_cameraFar: { value: camera.far },
@@ -174,14 +175,14 @@ export function Fractal({
     uniforms.u_maxSteps.value = maxSteps;
   }, [maxSteps]);
   useEffect(() => {
-    uniforms.u_color1.value = coloring?.color1 ?? DEFAULT_COLOR1;
-  }, [coloring?.color1]);
+    uniforms.u_color1.value = coloring.color1;
+  }, [coloring.color1]);
   useEffect(() => {
-    uniforms.u_color2.value = coloring?.color2 ?? DEFAULT_COLOR2;
-  }, [coloring?.color2]);
+    uniforms.u_color2.value = coloring.color2;
+  }, [coloring.color2]);
   useEffect(() => {
-    uniforms.u_colorHeuristic.value = coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC;
-  }, [coloring?.heuristic]);
+    uniforms.u_colorHeuristic.value = coloring.heuristic;
+  }, [coloring.heuristic]);
   useEffect(() => {
     uniforms.u_scale.value = scale;
   }, [scale]);
@@ -190,17 +191,13 @@ export function Fractal({
   }, [initialAdditionScale]);
 
   useEffect(() => {
-    const handleResize = () => {
-      if (camera instanceof THREE.PerspectiveCamera) {
-        camera.aspect = size.width / size.height;
-        camera.updateProjectionMatrix();
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.aspect = size.width / size.height;
+      camera.updateProjectionMatrix();
 
-        // Update uniform
-        uniforms.u_camPlaneSubdivisions.value = marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1];
-      }
-    };
-
-    handleResize();
+      // Update uniform
+      uniforms.u_camPlaneSubdivisions.value = marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1];
+    }
   }, [camera, size, uniforms, marchingPlaneGeoValues]);
 
   useFrame(({ camera }) => {
@@ -247,7 +244,7 @@ export function Fractal({
         return '';
       }).join('\n') : '');
 
-    code = code.replace(META_PROGRAMMING.ITER_TOKEN, loops);
+    code = code.replace(META_PROGRAMMING.ITER_TOKEN, `${loops}`);
 
     switch (foldingOutputShape.type) {
       case 'box': {

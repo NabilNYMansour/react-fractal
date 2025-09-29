@@ -1,4 +1,4 @@
-const glsl = (x: any) => x[0];
+const glsl = (x: TemplateStringsArray) => x[0];
 
 const ITER_TOKEN = "__ITER_TOKEN__";
 const FRACTAL_TOKEN = "__FRACTAL_TOKEN__";
