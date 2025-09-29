@@ -14,8 +14,6 @@ export const UNIFORMS_CODE = glsl`
 precision mediump float;
 
 // From CPU
-uniform vec3 u_clearColor;
-
 uniform float u_eps;
 uniform int u_maxSteps;
 
@@ -110,23 +108,17 @@ void main() {
     vec3 ro = u_camPos;
     vec3 rd = (u_camInvProjMat * vec4(uv * 2. -1., 0, 1)).xyz;
     rd = (u_camToWorldMat * vec4(rd, 0)).xyz;
-    rd = normalize(rd);
+    rd = normalize(rd); // use normalized ray
 
     // Ray marching and find total distance travelled
-    Hit marchHit = rayMarch(vDisTravelled, vSteps, ro, rd); // use normalized ray
+    Hit marchHit = rayMarch(vDisTravelled, linearSceneDepth, vSteps, ro, rd);
 
-    if (linearSceneDepth < marchHit.dis) { discard; }
+    if (!marchHit.hasHit || linearSceneDepth < marchHit.dis) { discard; }
 
-    float disTravelled = marchHit.dis;
-    if (disTravelled >= u_cameraFar) { // if ray doesn't hit anything
-        gl_FragColor = vec4(u_clearColor, 1);
-        return;
-    }
-
-    vec3 hp = ro + disTravelled * rd; // Find the hit position
+    vec3 hp = ro + marchHit.dis * rd; // Find the hit position
     vec3 n = sceneNormal(hp); // Get normal of hit point
 
-    float dotNL = dot(n, u_lightDir);
+    float dotNL = dot(n, normalize(u_lightDir));
     float diff = max(dotNL, 0.0) * u_diffIntensity;
     float spec = pow(diff, u_shininess) * u_specIntensity;
     float ambient = u_ambientIntensity;
@@ -140,6 +132,7 @@ export const MARCH_CODE = glsl`
 struct Hit {
     float dis;
     float foldAccum;
+    bool hasHit;
 };
 
 float sphereFold(vec4 z, float minR, float maxR, float bloatFactor) { // bloat = 1 will not change size.
@@ -191,7 +184,7 @@ Hit getDis(vec3 pos) {
     for (int i = 0; i < __ITER_TOKEN__; ++i) {
 __FRACTAL_TOKEN__
     }
-    return Hit(__SHAPE_TOKEN__, p.w);
+    return Hit(__SHAPE_TOKEN__, p.w, true);
 }
 
 //=============================================================//
@@ -214,24 +207,28 @@ vec3 sceneNormal(vec3 p) {
     return normalize(n);
 }
 
-Hit rayMarch(float startDis, int stepsTaken, vec3 ro, vec3 rd) {
-    float d = startDis; // total distance travelled
+Hit rayMarch(float startDis, float linearSceneDepth, int stepsTaken, vec3 ro, vec3 rd) {
     Hit ch; // current scene hit
+    float d = startDis; // total distance travelled
     vec3 p; // current position of ray
 
-    for (int i = stepsTaken; i < u_maxSteps; ++i) { // main loop
+    float maxDist = min(linearSceneDepth, u_cameraFar);
+
+    for (int i = stepsTaken; i < u_maxSteps; ++i) {
         p = ro + d * rd; // calculate new position
         ch = scene(p); // get scene hit
         
-        // if we have hit anything or our distance is too big, break loop
-        if (ch.dis < u_eps * (0.5 + 0.5 * d / u_cameraFar) || d >= u_cameraFar) break;
+        if (d >= maxDist) { // too far
+            ch.hasHit = false;
+            break;
+        }
 
-        // otherwise, add new scene distance to total distance
-        // float skipFactor = mix(2.0, 0.5, clamp(ch.foldAccum * 0.5, 0.0, 1.0));
+        if (ch.dis < u_eps * (0.5 + 0.5 * d / maxDist)) break; // hit something
+
         d += ch.dis;
     }
 
-    return Hit(d, ch.foldAccum);
+    return Hit(d, ch.foldAccum, ch.hasHit);
 }
 
 struct March {

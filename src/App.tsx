@@ -1,27 +1,44 @@
-import { Sphere } from '@react-three/drei';
-import { BoxFold, SphereFold, AdditionFold, SierpinskiFold, FractalCanvas } from './components/fractal';
+import { Stats, useGLTF } from '@react-three/drei';
+import { BoxFold, SphereFold, AdditionFold, SierpinskiFold, Fractal, MovementControls } from './components/fractal';
+import { Canvas } from '@react-three/fiber';
+
+const Bunny = () => {
+  const { scene } = useGLTF("/bunny.glb");
+  return <primitive object={scene} scale={100} />;
+};
+
+const LIGHT_DIR = [1, 1, 1] as [number, number, number];
 
 function App() {
   return (
-    <FractalCanvas
-      loops={2}
-      lightDir={[1, 1, 1]}
-      foldingOutputShape={{ type: 'sphere', radius: 1 }}
-      scale={1}
+    <Canvas
+      camera={{ position: [0, 200, 200], fov: 75, near: 0.1, far: 1000 }}
+      dpr={0.55}
       className='w-screen! h-screen!'
-      dpr={1}
-      camera={{ position: [0, 5, 5], fov: 45, near: 0.1, far: 1000 }}
-      movementSpeed={5}
     >
-      {/* <SierpinskiFold /> */}
-      {/* <BoxFold size={[2, 2, 2]} /> */}
-      {/* <SphereFold minRadius={0} maxRadius={5} bloatFactor={1.63} /> */}
-      {/* <AdditionFold scaleFactor={4} /> */}
-      <Sphere scale={1} position={[1, 0, 0]}>
-        <meshPhongMaterial color="white" />
-      </Sphere>
-      <directionalLight position={[1, 1, 1]} intensity={1} />
-    </FractalCanvas>
+      <MovementControls>
+        <color attach="background" args={["skyblue"]} />
+        <Stats />
+
+        <Fractal
+          loops={5}
+          lightDir={LIGHT_DIR}
+          foldingOutputShape={{ type: 'box', size: [10, 1, 10], overStepHeuristic: .8 }}
+          initialAdditionScale={5}
+        >
+          <SierpinskiFold />
+          <BoxFold size={[2, 2, 2]} />
+          <SphereFold minRadius={0} maxRadius={5} bloatFactor={1.3} />
+          <AdditionFold scaleFactor={1} />
+        </Fractal>
+
+        <Bunny />
+
+        <directionalLight position={LIGHT_DIR} intensity={1} />
+        <ambientLight intensity={0.2} />
+
+      </MovementControls>
+    </Canvas>
   );
 }
 

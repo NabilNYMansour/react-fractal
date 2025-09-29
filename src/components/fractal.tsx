@@ -1,16 +1,48 @@
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import React, { useRef, useEffect, useMemo } from 'react';
 import { FRAG_CODE, MARCH_CODE, META_PROGRAMMING, UNIFORMS_CODE, VERT_CODE } from './shaders';
-import { KeyboardControls, PointerLockControls, Stats, useDepthBuffer, useKeyboardControls } from '@react-three/drei';
+import { KeyboardControls, PointerLockControls, useDepthBuffer, useKeyboardControls } from '@react-three/drei';
 
 const MARCHING_DIVISIONS = 8;
 
-const DEFAULT_COLOR1 = new THREE.Color(0x0000ff);
-const DEFAULT_COLOR2 = new THREE.Color(0xff0000);
+const DEFAULT_COLOR1 = new THREE.Color('skyblue');
+const DEFAULT_COLOR2 = new THREE.Color('blue');
 const DEFAULT_COLOR_HEURISTIC = 1;
 
-const DEFAULT_MOVEMENT_ENABLED = true;
+const MovementControlsInner = ({ movementSpeed = 500 }: { movementSpeed?: number }) => {
+  const [, get] = useKeyboardControls();
+  useFrame(({ camera }, delta) => {
+    const { forward, backward, left, right, shift } = get();
+    const speed = movementSpeed * delta * (shift ? 5 : 1);
+    const direction = new THREE.Vector3()
+    if (forward) direction.z -= speed
+    if (backward) direction.z += speed
+    if (left) direction.x -= speed
+    if (right) direction.x += speed
+
+    camera.position.add(direction.applyEuler(camera.rotation))
+  });
+
+  return null;
+}
+export const MovementControls = ({ children, movementSpeed }: { children: React.ReactNode, movementSpeed?: number }) => {
+  return (
+    <KeyboardControls
+      map={[
+        { name: "forward", keys: ["ArrowUp", "w", "W"] },
+        { name: "backward", keys: ["ArrowDown", "s", "S"] },
+        { name: "left", keys: ["ArrowLeft", "a", "A"] },
+        { name: "right", keys: ["ArrowRight", "d", "D"] },
+        { name: "shift", keys: ["Shift"] },
+      ]}
+    >
+      <MovementControlsInner movementSpeed={movementSpeed} />
+      {children}
+      <PointerLockControls />
+    </KeyboardControls>
+  );
+}
 
 type SphereFoldProps = {
   minRadius: number;
@@ -47,7 +79,6 @@ type FractalProps = {
   loops?: number;
   scale?: number;
   initialAdditionScale?: number;
-  backgroundColor?: THREE.Color;
   foldingOutputShape?: {
     type: 'box',
     size: [number, number, number],
@@ -66,29 +97,27 @@ type FractalProps = {
     color2: THREE.Color;
     heuristic: number;
   }
-  movementEnabled?: boolean;
-  movementSpeed?: number;
 };
-function FractalInner({
+export function Fractal({
   children = <></>,
   lightDir = [1, 1, 1],
   loops = 1,
   scale = 1000,
   initialAdditionScale = 1,
-  backgroundColor = new THREE.Color("skyblue"),
   foldingOutputShape = {
     type: 'box',
     size: [10, 1, 10]
   },
   maxSteps = 100,
-  coloring,
-  movementEnabled = DEFAULT_MOVEMENT_ENABLED,
-  movementSpeed = 500,
+  coloring = {
+    color1: DEFAULT_COLOR1,
+    color2: DEFAULT_COLOR2,
+    heuristic: DEFAULT_COLOR_HEURISTIC
+  },
 }: FractalProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
 
-  const [, get] = useKeyboardControls();
 
   const depthBuffer = useDepthBuffer({
     size: size.width,
@@ -114,13 +143,11 @@ function FractalInner({
     u_eps: { value: 0.001 },
     u_maxSteps: { value: maxSteps },
 
-    u_clearColor: { value: backgroundColor },
-
     u_camPos: { value: camera.position },
     u_camToWorldMat: { value: camera.matrixWorld },
     u_camInvProjMat: { value: camera.projectionMatrixInverse },
     u_camTanFov: { value: Math.tan(THREE.MathUtils.degToRad(75 / 2)) },
-    u_camPlaneSubdivisions: { value: marchingPlaneGeoValues[marchingPlaneGeoValues.length - 1] },
+    u_camPlaneSubdivisions: { value: marchingPlaneGeoValues.at(-1) },
     u_cameraNear: { value: camera.near },
     u_cameraFar: { value: camera.far },
 
@@ -129,20 +156,17 @@ function FractalInner({
     u_diffIntensity: { value: 0.5 },
     u_specIntensity: { value: 3 },
     u_shininess: { value: 16 },
-    u_ambientIntensity: { value: 0.15 },
+    u_ambientIntensity: { value: 0.3 },
 
     u_useConeMarching: { value: true },
     u_scale: { value: scale },
     u_initialAdditionScale: { value: initialAdditionScale },
 
-    u_color1: { value: coloring?.color1 ?? DEFAULT_COLOR1 },
-    u_color2: { value: coloring?.color2 ?? DEFAULT_COLOR2 },
-    u_colorHeuristic: { value: coloring?.heuristic ?? DEFAULT_COLOR_HEURISTIC },
+    u_color1: { value: coloring.color1 },
+    u_color2: { value: coloring.color2 },
+    u_colorHeuristic: { value: coloring.heuristic },
   }), [camera, marchingPlaneGeoValues, depthBuffer]);
 
-  useEffect(() => {
-    uniforms.u_clearColor.value = backgroundColor;
-  }, [backgroundColor]);
   useEffect(() => {
     uniforms.u_lightDir.value = lightDir;
   }, [lightDir]);
@@ -179,20 +203,8 @@ function FractalInner({
     handleResize();
   }, [camera, size, uniforms, marchingPlaneGeoValues]);
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera }) => {
     if (!meshRef.current || !camera) return;
-
-    if (movementEnabled) {
-      const { forward, backward, left, right, shift } = get();
-      const speed = movementSpeed * delta * (shift ? 5 : 1);
-      const direction = new THREE.Vector3()
-      if (forward) direction.z -= speed
-      if (backward) direction.z += speed
-      if (left) direction.x -= speed
-      if (right) direction.x += speed
-
-      camera.position.add(direction.applyEuler(camera.rotation))
-    }
 
     const cameraForwardPos = camera.position.clone()
       .add(camera.getWorldDirection(new THREE.Vector3(0, 0, 0))
@@ -277,27 +289,4 @@ function FractalInner({
       </mesh>
     </group>
   );
-}
-
-type FractalCanvasProps = FractalProps & CanvasProps;
-
-export function FractalCanvas({ movementEnabled = DEFAULT_MOVEMENT_ENABLED, ...props }: FractalCanvasProps) {
-  return (
-    <Canvas {...props}>
-      <KeyboardControls
-        map={[
-          { name: "forward", keys: ["ArrowUp", "w", "W"] },
-          { name: "backward", keys: ["ArrowDown", "s", "S"] },
-          { name: "left", keys: ["ArrowLeft", "a", "A"] },
-          { name: "right", keys: ["ArrowRight", "d", "D"] },
-          { name: "shift", keys: ["Shift"] },
-        ]}
-      >
-        <Stats />
-        <FractalInner {...props} movementEnabled={movementEnabled} />
-        <PointerLockControls enabled={movementEnabled} />
-      </KeyboardControls>
-      {props.children}
-    </Canvas>
-  )
 }
