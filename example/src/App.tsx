@@ -1,5 +1,5 @@
 import { Stats, useGLTF } from '@react-three/drei';
-import { BoxFold, SphereFold, AdditionFold, SierpinskiFold, Fractal, MovementControls } from './components/fractal';
+import { BoxFold, SphereFold, AdditionFold, SierpinskiFold, Fractal, MovementControls } from 'react-fractal';
 import { Canvas } from '@react-three/fiber';
 
 const LIGHT_DIR = [1, 1, 1] as [number, number, number];

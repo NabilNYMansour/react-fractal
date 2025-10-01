@@ -129,9 +129,10 @@ export function Fractal({
   ] as [number, number, number, number], [size.width, size.height]);
 
   const { nearPlaneWidth, nearPlaneHeight } = useMemo(() => {
-    const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 75;
-    const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
-    const near = camera instanceof THREE.PerspectiveCamera ? camera.near : 0.1;
+    const perspectiveCamera = camera as THREE.PerspectiveCamera;
+    const fov = perspectiveCamera.fov;
+    const aspect = perspectiveCamera.aspect;
+    const near = perspectiveCamera.near;
 
     const width = near * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect * 2;
     const height = width / aspect;

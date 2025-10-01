@@ -1,0 +1,16 @@
+{
+  "name": "react-fractal-monorepo",
+  "private": true,
+  "workspaces": [
+    "package",
+    "example"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w package\" \"npm run dev -w example\"",
+    "build": "npm run build -w package",
+    "clean": "rm -rf node_modules package/node_modules example/node_modules"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
