@@ -1,0 +1,21 @@
+{
+  "name": "react-fractal",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "module": "dist/index.esm.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc"
+  },
+  "peerDependencies": {
+    "react": ">=17",
+    "react-dom": ">=17",
+    "three": ">=0.150",
+    "@react-three/fiber": ">=8",
+    "@react-three/drei": ">=9"
+  },
+  "keywords": ["react", "three", "fractal", "graphics", "3d"],
+  "author": "Your Name",
+  "license": "MIT"
+}
