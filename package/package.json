@@ -1,6 +1,7 @@
 {
   "name": "react-fractal",
   "version": "1.0.0",
+  "description": "A React component library for rendering interactive 3D fractals using Three.js and React Three Fiber.",
   "main": "dist/index.js",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -14,7 +15,8 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
     "react": ">=17",
@@ -23,7 +25,27 @@
     "@react-three/fiber": ">=8",
     "@react-three/drei": ">=9"
   },
-  "keywords": ["react", "three", "fractal", "graphics", "3d"],
-  "author": "Your Name",
-  "license": "MIT"
+  "keywords": [
+    "react",
+    "three",
+    "threejs",
+    "fractal",
+    "graphics",
+    "3d",
+    "react-three-fiber",
+    "visualization"
+  ],
+  "author": "Nabil Mansour",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NabilNYMansour/react-fractal.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NabilNYMansour/react-fractal/issues"
+  },
+  "homepage": "https://github.com/NabilNYMansour/react-fractal#readme",
+  "publishConfig": {
+    "access": "public"
+  }
 }
