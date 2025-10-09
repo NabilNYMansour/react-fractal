@@ -1,6 +1,6 @@
 {
   "name": "react-fractal",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "A React component library for rendering interactive 3D fractals using Three.js and React Three Fiber.",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -12,7 +12,9 @@
       "types": "./dist/index.d.ts"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
